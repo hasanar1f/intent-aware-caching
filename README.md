@@ -1,6 +1,16 @@
+<div align="center">
+
 # Intent-Aware Caching for Efficient LLM Serving
 
-Kazi Hasan Ibn Arif, JinYi Yoon, Dimitrios S. Nikolopoulos, Hans Vandierendonck, Deepu John, Bo Ji (NeurIPS 2026)
+Kazi Hasan Ibn Arif, JinYi Yoon, Dimitrios S. Nikolopoulos, Hans Vandierendonck, Deepu John, Bo Ji
+
+**NeurIPS 2026**
+
+[![arXiv](https://img.shields.io/badge/arXiv-2611.09715-b31b1b.svg?logo=arxiv&logoColor=white)](https://arxiv.org/pdf/2611.09715)
+
+</div>
+
+---
 
 ## Abstract
 
@@ -15,6 +25,8 @@ serving logs, and uses them to guide an oracle-inspired eviction decision. Exten
 (e.g., ShareChat) shows that IAC reaches a 34.6% cache hit rate, substantially outperforming the ML-based LPC (18.8%)
 and LRU (12.2%), while reducing average serving latency by up to 54.6%.
 
+---
+
 ## Installation
 
 ```bash
@@ -26,6 +38,8 @@ conda deactivate && conda activate iac
 `install.sh` clones SGLang v0.5.19, applies the IAC patch (`patches/`), and installs SGLang, the `iac` package and a
 CUDA 12.9 toolchain into the environment. Building SGLang needs Rust (`rustup`).
 
+---
+
 ## IAC Policy
 
 Each workload state (intent *i*, turn *t*) keeps a continuation probability `P(t+1 | i, t)` and a log-normal
@@ -36,6 +50,7 @@ entry of state (i, t) that has been idle for `age` seconds has the priority (pap
 IAC Priority(i, t, age) = ( 1[age < M_{i,t}],  P(t+1 | i, t),  size )
 ```
 
+---
 
 ## Serving and Benchmark (WildChat)
 
@@ -57,6 +72,8 @@ python scripts/replay.py --time-scale 1.6
 
 Use `--policy lru` for SGLang's default eviction.
 
+---
+
 ## Intent Classifier
 
 `data/classifier/labels.jsonl.gz` holds the intent labels of the training conversations. Rebuild the training data
@@ -69,3 +86,16 @@ python scripts/classifier.py eval --classifier checkpoints/intent_classifier.pt
 ```
 
 The released 30-intent classifier is `checkpoints/intent_e5_large_instruct_30cls.pt`.
+
+---
+
+## Citation
+
+```bibtex
+@article{arif2026intent,
+  title={Intent-Aware Caching for Efficient LLM Serving},
+  author={Arif, Kazi Hasan Ibn and Yoon, JinYi and Nikolopoulos, Dimitrios S and Vandierendonck, Hans and John, Deepu and Ji, Bo},
+  journal={arXiv preprint arXiv:2611.09715},
+  year={2026}
+}
+```
