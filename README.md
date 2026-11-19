@@ -23,7 +23,7 @@ different continuation probabilities and inter-turn delays. Based on this insigh
 (IAC), an online eviction policy that classifies requests by intent, learns lightweight reuse statistics from recent
 serving logs, and uses them to guide an oracle-inspired eviction decision. Extensive evaluation on real workloads
 (e.g., ShareChat) shows that IAC reaches a 34.6% cache hit rate, substantially outperforming the ML-based LPC (18.8%)
-and LRU (12.2%), while reducing average serving latency by up to 54.6%.
+and LRU (12.2%), while reducing average serving latency by up to 46.1%.
 
 ---
 
