@@ -27,6 +27,23 @@ and LRU (12.2%), while reducing average serving latency by up to 46.1%.
 
 ---
 
+## Quick Start: Cache Hit Rate
+
+`data/workloads/` contains the ShareChat and WildChat workloads used in the paper (10,000 requests each, with
+precomputed intent labels) and the reuse statistics learned from the preceding 40,000 conversations. The simulator
+replays a workload through a prefix cache and reports the token hit rate of traditional LRU vs. our proposed IAC. This can be run without GPU.
+
+```bash
+pip install -e .
+python scripts/cache_hit.py --workload sharechat
+python scripts/cache_hit.py --workload wildchat
+```
+
+Prompts are tokenized with the Llama-3-8B tokenizer (gated on Hugging Face). `--capacity` sets the cache sizes in
+tokens.
+
+---
+
 ## Installation
 
 ```bash

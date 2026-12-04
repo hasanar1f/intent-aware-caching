@@ -1,0 +1,70 @@
+import argparse
+import json
+import os
+from concurrent.futures import ProcessPoolExecutor
+
+import pandas as pd
+from huggingface_hub import hf_hub_download
+from tokenizers import Tokenizer
+
+from iac.policy import DEFAULT_HORIZON_S
+from iac.sim import POLICIES, make_workload, run
+from iac.stats import ReuseStats
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+WORKLOAD = None
+
+
+def load(path: str, tokenizer: str):
+    df = pd.read_parquet(path)
+    tok = Tokenizer.from_file(hf_hub_download(tokenizer, "tokenizer.json"))
+    tokens = [e.ids for e in tok.encode_batch(df["text"].tolist(), add_special_tokens=False)]
+    return make_workload(
+        tokens, df["timestamp"].to_numpy(), df["turn"].to_numpy(), df["conv_id"].tolist(), df["intent"].tolist()
+    )
+
+
+def init(workload):
+    global WORKLOAD
+    WORKLOAD = workload
+
+
+def job(args):
+    policy, capacity, stats, horizon = args
+    prior = ReuseStats.load(stats) if policy == "iac" and stats else None
+    return policy, capacity, run(WORKLOAD, policy, capacity, prior, horizon=horizon)
+
+
+def main():
+    global WORKLOAD
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--workload", default="sharechat")
+    ap.add_argument("--stats")
+    ap.add_argument("--capacity", default="80000,110000,140000,170000")
+    ap.add_argument("--policy", default=",".join(POLICIES))
+    ap.add_argument("--horizon", type=float, default=DEFAULT_HORIZON_S)
+    ap.add_argument("--tokenizer", default="meta-llama/Meta-Llama-3-8B-Instruct")
+    ap.add_argument("--workers", type=int, default=os.cpu_count())
+    args = ap.parse_args()
+
+    path, stats = args.workload, args.stats
+    if not path.endswith(".parquet"):
+        path = os.path.join(ROOT, "data", "workloads", f"{args.workload}.parquet")
+        stats = stats or os.path.join(ROOT, "data", "workloads", f"{args.workload}_stats.json")
+    WORKLOAD = load(path, args.tokenizer)
+    policies = args.policy.split(",")
+    capacities = [int(c) for c in args.capacity.split(",")]
+    jobs = [(p, c, stats, args.horizon) for c in capacities for p in policies]
+    with ProcessPoolExecutor(max(1, min(args.workers, len(jobs))), initializer=init, initargs=(WORKLOAD,)) as ex:
+        results = {(p, c): h for p, c, h in ex.map(job, jobs)}
+
+    print(
+        json.dumps({"workload": path, "requests": len(WORKLOAD), "tokens": int(sum(len(t) for t in WORKLOAD.tokens))})
+    )
+    print("capacity  " + "  ".join(f"{p:>6}" for p in policies))
+    for c in capacities:
+        print(f"{c:>8}  " + "  ".join(f"{100 * results[(p, c)]:6.2f}" for p in policies))
+
+
+if __name__ == "__main__":
+    main()

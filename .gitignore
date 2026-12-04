@@ -11,6 +11,7 @@ dist/
 !/data/classifier/
 /data/classifier/*
 !/data/classifier/labels.jsonl.gz
+!/data/workloads/
 /traces/
 /results/
 /stats/
