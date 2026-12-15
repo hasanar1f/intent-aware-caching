@@ -7,6 +7,7 @@ if TYPE_CHECKING:
     from iac.stats import OnlineReuseStats
 
 DEFAULT_HORIZON_S = 40.0
+MEDIAN_RULE = 0.0
 DEFAULT_SHRINKAGE = 20.0
 DEFAULT_WINDOW = 50_000
 DEFAULT_UPDATE_INTERVAL_S = 60.0
@@ -31,14 +32,19 @@ def reuse_within(p_next: float, mu: float, sigma: float, age: float, horizon: fl
 
 class IACPolicy:
     def __init__(self, stats: OnlineReuseStats, horizon: float = DEFAULT_HORIZON_S):
-        if horizon <= 0:
-            raise ValueError(f"horizon must be positive, got {horizon}")
+        if horizon < 0:
+            raise ValueError(f"horizon must be non-negative, got {horizon}")
         self.stats = stats
         self.horizon = horizon
 
     def lookup(self, intent: str, turn: int) -> tuple[float, float, float]:
         return self.stats.lookup_dist(intent, turn)
 
-    def priority(self, intent: str, turn: int, age: float, size: int) -> tuple[float, int]:
+    def priority(self, intent: str, turn: int, age: float, size: int) -> tuple:
         p_next, mu, sigma = self.lookup(intent, turn)
-        return reuse_within(p_next, mu, sigma, age, self.horizon), size
+        if self.horizon > 0:
+            return reuse_within(p_next, mu, sigma, age, self.horizon), size
+        return float(age < math.exp(mu)), p_next, size
+
+    def lowest(self, size: int) -> tuple:
+        return (0.0, size) if self.horizon > 0 else (0.0, 0.0, size)

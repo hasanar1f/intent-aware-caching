@@ -290,7 +290,7 @@ index fa4b80e..a37ada7 100644
 +        NS("memory"),
 +    ] = "bf16"
 +    iac_classifier_max_batch: A[int, "IAC: classifier batch size.", NS("memory")] = 64
-+    iac_horizon: A[float, "IAC: reuse horizon (seconds).", NS("memory")] = 40.0
++    iac_horizon: A[float, "IAC: reuse horizon in seconds, 0 for the median rule.", NS("memory")] = 0.0
 +    iac_shrinkage: A[float, "IAC: shrinkage pseudo-counts.", NS("memory")] = 20.0
 +    iac_window: A[int, "IAC: requests the online statistics use.", NS("memory")] = 50000
 +    iac_update_interval: A[

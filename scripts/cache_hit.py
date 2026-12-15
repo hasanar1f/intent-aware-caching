@@ -19,8 +19,9 @@ def load(path: str, tokenizer: str):
     df = pd.read_parquet(path)
     tok = Tokenizer.from_file(hf_hub_download(tokenizer, "tokenizer.json"))
     tokens = [e.ids for e in tok.encode_batch(df["text"].tolist(), add_special_tokens=False)]
+    lpc = df["lpc_score"].to_numpy() if "lpc_score" in df.columns else None
     return make_workload(
-        tokens, df["timestamp"].to_numpy(), df["turn"].to_numpy(), df["conv_id"].tolist(), df["intent"].tolist()
+        tokens, df["timestamp"].to_numpy(), df["turn"].to_numpy(), df["conv_id"].tolist(), df["intent"].tolist(), lpc
     )
 
 
@@ -31,7 +32,7 @@ def init(workload):
 
 def job(args):
     policy, capacity, stats, horizon = args
-    prior = ReuseStats.load(stats) if policy == "iac" and stats else None
+    prior = ReuseStats.load(stats) if policy.startswith("iac") and stats else None
     return policy, capacity, run(WORKLOAD, policy, capacity, prior, horizon=horizon)
 
 
@@ -61,9 +62,9 @@ def main():
     print(
         json.dumps({"workload": path, "requests": len(WORKLOAD), "tokens": int(sum(len(t) for t in WORKLOAD.tokens))})
     )
-    print("capacity  " + "  ".join(f"{p:>6}" for p in policies))
+    print("capacity  " + "  ".join(f"{p:>11}" for p in policies))
     for c in capacities:
-        print(f"{c:>8}  " + "  ".join(f"{100 * results[(p, c)]:6.2f}" for p in policies))
+        print(f"{c:>8}  " + "  ".join(f"{100 * results[(p, c)]:11.2f}" for p in policies))
 
 
 if __name__ == "__main__":

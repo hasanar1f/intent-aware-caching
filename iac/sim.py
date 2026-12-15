@@ -9,10 +9,18 @@ import numpy as np
 from scipy.special import erfc
 
 from iac.data import DEFAULT_SESSION_TIMEOUT_S
-from iac.policy import DEFAULT_HORIZON_S, DEFAULT_SHRINKAGE, DEFAULT_UPDATE_INTERVAL_S, DEFAULT_WINDOW, IACPolicy
+from iac.policy import (
+    DEFAULT_HORIZON_S,
+    DEFAULT_SHRINKAGE,
+    DEFAULT_UPDATE_INTERVAL_S,
+    DEFAULT_WINDOW,
+    MEDIAN_RULE,
+    IACPolicy,
+)
 from iac.stats import OnlineReuseStats, ReuseStats
 
 ROOT = 0
+LPC_DECAY_SCALE = 0.01
 _EMPTY = np.zeros(0, dtype=np.int32)
 
 
@@ -24,12 +32,13 @@ class Workload:
     conv_id: np.ndarray
     intents: list[str]
     intent: np.ndarray
+    lpc: Optional[np.ndarray] = None
 
     def __len__(self) -> int:
         return len(self.tokens)
 
 
-def make_workload(tokens, arrival, turn, conv_id, labels) -> Workload:
+def make_workload(tokens, arrival, turn, conv_id, labels, lpc=None) -> Workload:
     order = np.argsort(np.asarray(arrival, dtype=np.float64), kind="stable")
     labels = [str(labels[i]) for i in order]
     intents = sorted(set(labels))
@@ -41,6 +50,7 @@ def make_workload(tokens, arrival, turn, conv_id, labels) -> Workload:
         conv_id=np.asarray([str(conv_id[i]) for i in order], dtype=object),
         intents=intents,
         intent=np.array([index[label] for label in labels], dtype=np.int32),
+        lpc=None if lpc is None else np.asarray(lpc, dtype=np.float64)[order],
     )
 
 
@@ -54,7 +64,7 @@ def common_prefix_len(a: np.ndarray, b: np.ndarray) -> int:
 
 
 class RadixTree:
-    FIELDS = {"last_access": np.float64, "intent": np.int32, "turn": np.int32}
+    FIELDS = {"last_access": np.float64, "intent": np.int32, "turn": np.int32, "lpc": np.float64}
 
     def __init__(self, capacity_hint: int = 1024):
         n = max(16, capacity_hint)
@@ -191,6 +201,26 @@ class LRU:
         return (tree.data["last_access"][ids],)
 
 
+class LPC:
+    name = "lpc"
+
+    def __init__(self, decay_scale: float = LPC_DECAY_SCALE):
+        self.decay_scale = decay_scale
+
+    def bind(self, workload: Workload) -> None:
+        if workload.lpc is None:
+            raise ValueError("the lpc policy needs per-request lpc scores")
+
+    def on_arrival(self, req: int, now: float) -> None:
+        pass
+
+    def priority(self, tree: RadixTree, ids: np.ndarray, now: float):
+        s = tree.data["lpc"][ids]
+        sd = s * np.exp(-self.decay_scale * np.maximum(0.0, now - tree.data["last_access"][ids]))
+        den = sd + 1.0 - s
+        return (np.divide(sd, den, out=np.ones_like(sd), where=den > 0.0),)
+
+
 class _Tag(NamedTuple):
     intent: str
     turn: int
@@ -210,7 +240,7 @@ class IAC:
     def __init__(
         self,
         prior: Optional[ReuseStats] = None,
-        horizon: float = DEFAULT_HORIZON_S,
+        horizon: float = MEDIAN_RULE,
         shrinkage: float = DEFAULT_SHRINKAGE,
         window: int = DEFAULT_WINDOW,
         update_interval: float = DEFAULT_UPDATE_INTERVAL_S,
@@ -249,6 +279,8 @@ class IAC:
     def priority(self, tree: RadixTree, ids: np.ndarray, now: float):
         p, mu, sigma = self._dist(tree, ids)
         age = np.maximum(0.0, now - tree.data["last_access"][ids])
+        if self.policy.horizon <= 0:
+            return ((age < np.exp(mu)).astype(np.float64), p, tree.size[ids])
         s_now = _lognormal_sf(age, mu, sigma)
         s_later = _lognormal_sf(age + self.policy.horizon, mu, sigma)
         den = (1.0 - p) + p * s_now
@@ -283,17 +315,30 @@ def simulate(workload: Workload, policy, capacity: int) -> float:
             d["last_access"][nodes] = now
             d["intent"][nodes] = workload.intent[i]
             d["turn"][nodes] = workload.turn[i]
+            if workload.lpc is not None and not np.isnan(workload.lpc[i]):
+                d["lpc"][nodes] = np.maximum(d["lpc"][nodes], workload.lpc[i])
             for node in full:
                 tree.touch(node)
     return hits / total if total else 0.0
 
 
-def run(workload: Workload, policy: str, capacity: int, prior: Optional[ReuseStats] = None, **iac_args) -> float:
+def run(
+    workload: Workload,
+    policy: str,
+    capacity: int,
+    prior: Optional[ReuseStats] = None,
+    horizon: float = DEFAULT_HORIZON_S,
+    **iac_args,
+) -> float:
     if policy == "lru":
         return simulate(workload, LRU(), capacity)
+    if policy == "lpc":
+        return simulate(workload, LPC(), capacity)
     if policy == "iac":
-        return simulate(workload, IAC(prior, **iac_args), capacity)
+        return simulate(workload, IAC(prior, MEDIAN_RULE, **iac_args), capacity)
+    if policy == "iac-horizon":
+        return simulate(workload, IAC(prior, horizon, **iac_args), capacity)
     raise ValueError(f"unknown policy {policy!r}")
 
 
-POLICIES: Sequence[str] = ("lru", "iac")
+POLICIES: Sequence[str] = ("lru", "lpc", "iac", "iac-horizon")

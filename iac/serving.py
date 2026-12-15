@@ -15,7 +15,7 @@ import torch
 from iac.classifier import IntentClassifier
 from iac.data import DEFAULT_SESSION_TIMEOUT_S, MAX_CLASSIFIER_TURNS
 from iac.intents import UNKNOWN_INTENT
-from iac.policy import DEFAULT_HORIZON_S, DEFAULT_SHRINKAGE, DEFAULT_UPDATE_INTERVAL_S, DEFAULT_WINDOW, IACPolicy
+from iac.policy import DEFAULT_SHRINKAGE, DEFAULT_UPDATE_INTERVAL_S, DEFAULT_WINDOW, MEDIAN_RULE, IACPolicy
 from iac.stats import OnlineReuseStats, OnlineSnapshot, ReuseStats
 
 logger = logging.getLogger(__name__)
@@ -131,7 +131,7 @@ class IACRuntime:
         classifier_device: Optional[str] = None,
         classifier_dtype: str = "bf16",
         classifier_max_batch: int = 64,
-        horizon: float = DEFAULT_HORIZON_S,
+        horizon: float = MEDIAN_RULE,
         shrinkage: float = DEFAULT_SHRINKAGE,
         window: int = DEFAULT_WINDOW,
         update_interval: float = DEFAULT_UPDATE_INTERVAL_S,
@@ -220,7 +220,7 @@ class IACRuntime:
     def priority(self, node: Any) -> tuple:
         tag = node.iac_tag
         if tag is None:
-            return (0.0, len(node.key))
+            return self.iac.lowest(len(node.key))
         return self.iac.priority(tag.intent, tag.turn, self.now - node.iac_time, len(node.key))
 
     def summary(self) -> dict:
