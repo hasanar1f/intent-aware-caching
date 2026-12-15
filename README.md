@@ -105,6 +105,12 @@ The released 30-intent classifier is `checkpoints/intent_e5_large_instruct_30cls
 
 ---
 
+## Future Work
+
+IAC v2 is in progress: it groups requests by semantic similarity, so no separate intent label taxonomy is needed.
+
+---
+
 ## Citation
 
 ```bibtex
