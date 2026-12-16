@@ -29,8 +29,9 @@ and LRU (12.2%), while reducing average serving latency by up to 46.1%.
 
 ## Quick Start: Cache Hit Rate
 
-`data/workloads/` contains the ShareChat and WildChat workloads and the reuse statistics learned. The simulator replays a workload through a prefix cache and reports the token hit rate of LRU,
-LPC, IAC. This can be run without GPU.
+`data/workloads/` holds the ShareChat and WildChat test workloads and the IAC reuse statistics learned from their
+history splits. The simulator replays a workload through a prefix cache and reports the token cache hit rate of LRU,
+LPC and IAC.
 
 ```bash
 pip install -e .
@@ -38,8 +39,10 @@ python scripts/cache_hit.py --workload sharechat
 python scripts/cache_hit.py --workload wildchat
 ```
 
-Prompts are tokenized with the Llama-3-8B tokenizer and use `--capacity` to set the cache sizes in
-number of tokens.
+Prompts are tokenized with the Llama-3-8B tokenizer, and `--capacity` sets the cache sizes in tokens. LPC scores each
+request with the predictor in `checkpoints/lpc_<workload>.pt`, trained with the [LPC](https://github.com/yangdsh/LPC)
+training script (N = 40000, i.e. the first 40k requests of the workload's history split; 20 epochs) using
+`intfloat/multilingual-e5-large` as the frozen embedder.
 
 ---
 
@@ -59,8 +62,9 @@ CUDA 12.9 toolchain into the environment. Building SGLang needs Rust (`rustup`).
 ## IAC Policy
 
 Each workload state (intent *i*, turn *t*) keeps a continuation probability `P(t+1 | i, t)` and a log-normal
-inter-turn delay `log D ~ N(mu, sigma^2)` with median `M = exp(mu)`, learned online from recent requests. A cached
-entry of state (i, t) that has been idle for `age` seconds has the priority (paper Eq. 1)
+inter-turn delay `log D ~ N(mu, sigma^2)` with median `M = exp(mu)`. The statistics start from a history split and
+are updated online from completed requests. A cached entry of state (i, t) that has been idle for `age` seconds has
+the priority (paper Eq. 1)
 
 ```
 IAC Priority(i, t, age) = ( 1[age < M_{i,t}],  P(t+1 | i, t),  size )
@@ -97,17 +101,17 @@ from the public datasets, then train and test a classifier:
 
 ```bash
 python scripts/classifier.py rebuild --sharegpt-json ShareGPT_V3_unfiltered_cleaned_split.json
-python scripts/classifier.py train --out checkpoints/intent_classifier.pt
-python scripts/classifier.py eval --classifier checkpoints/intent_classifier.pt
+python scripts/classifier.py train --out checkpoints/my_classifier.pt
+python scripts/classifier.py eval --classifier checkpoints/my_classifier.pt
 ```
 
-The released 30-intent classifier is `checkpoints/intent_e5_large_instruct_30cls.pt`.
+The released 30-intent classifier is `checkpoints/intent_classifier.pt`.
 
 ---
 
-## Future Work
+## AI Disclosure
 
-IAC v2 is in progress: it groups requests by semantic similarity, so no separate intent label taxonomy is needed.
+AI tools were used to polish this release and clean it up from the original implementation.
 
 ---
 

@@ -18,7 +18,7 @@ from iac.classifier import (
 )
 
 DATA = "data/classifier/labeled_conversations_disjoint.jsonl"
-CLASSIFIER = "checkpoints/intent_e5_large_instruct_30cls.pt"
+CLASSIFIER = "checkpoints/intent_classifier.pt"
 DTYPES = ("autocast-bf16", "bf16", "fp32")
 DEVICE = "cuda" if torch.cuda.is_available() else "cpu"
 HF_SOURCES = {

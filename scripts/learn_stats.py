@@ -22,7 +22,7 @@ class LazyClassifier:
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--split", required=True)
-    ap.add_argument("--classifier", default="checkpoints/intent_e5_large_instruct_30cls.pt")
+    ap.add_argument("--classifier", default="checkpoints/intent_classifier.pt")
     ap.add_argument("--out", required=True)
     ap.add_argument("--session-timeout", type=float, default=DEFAULT_SESSION_TIMEOUT_S)
     ap.add_argument("--seed", type=int, default=0)

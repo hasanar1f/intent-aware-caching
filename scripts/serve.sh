@@ -4,7 +4,7 @@ set -euo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 POLICY=iac
 MODEL=Qwen/Qwen3-8B
-CLASSIFIER="${ROOT}/checkpoints/intent_e5_large_instruct_30cls.pt"
+CLASSIFIER="${ROOT}/checkpoints/intent_classifier.pt"
 STATS=""
 CLOCK=wall
 CAPACITY=""

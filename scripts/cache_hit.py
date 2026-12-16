@@ -2,6 +2,7 @@ import argparse
 import json
 import os
 from concurrent.futures import ProcessPoolExecutor
+from typing import Optional
 
 import pandas as pd
 from huggingface_hub import hf_hub_download
@@ -15,11 +16,17 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 WORKLOAD = None
 
 
-def load(path: str, tokenizer: str):
+def lpc_scores(df: pd.DataFrame, checkpoint: str, device: Optional[str] = None):
+    from iac.lpc import LPCModel
+
+    return LPCModel(checkpoint, device).score(df["text"].astype(str).tolist(), (df["turn"] - 1).tolist())
+
+
+def load(path: str, tokenizer: str, lpc_checkpoint: Optional[str] = None, device: Optional[str] = None):
     df = pd.read_parquet(path)
     tok = Tokenizer.from_file(hf_hub_download(tokenizer, "tokenizer.json"))
     tokens = [e.ids for e in tok.encode_batch(df["text"].tolist(), add_special_tokens=False)]
-    lpc = df["lpc_score"].to_numpy() if "lpc_score" in df.columns else None
+    lpc = lpc_scores(df, lpc_checkpoint, device) if lpc_checkpoint else None
     return make_workload(
         tokens, df["timestamp"].to_numpy(), df["turn"].to_numpy(), df["conv_id"].tolist(), df["intent"].tolist(), lpc
     )
@@ -46,14 +53,20 @@ def main():
     ap.add_argument("--horizon", type=float, default=DEFAULT_HORIZON_S)
     ap.add_argument("--tokenizer", default="meta-llama/Meta-Llama-3-8B-Instruct")
     ap.add_argument("--workers", type=int, default=os.cpu_count())
+    ap.add_argument("--lpc-checkpoint")
+    ap.add_argument("--device")
     args = ap.parse_args()
 
     path, stats = args.workload, args.stats
     if not path.endswith(".parquet"):
         path = os.path.join(ROOT, "data", "workloads", f"{args.workload}.parquet")
         stats = stats or os.path.join(ROOT, "data", "workloads", f"{args.workload}_stats.json")
-    WORKLOAD = load(path, args.tokenizer)
     policies = args.policy.split(",")
+    lpc_checkpoint = None
+    if "lpc" in policies:
+        name = os.path.basename(path).split(".")[0]
+        lpc_checkpoint = args.lpc_checkpoint or os.path.join(ROOT, "checkpoints", f"lpc_{name}.pt")
+    WORKLOAD = load(path, args.tokenizer, lpc_checkpoint, args.device)
     capacities = [int(c) for c in args.capacity.split(",")]
     jobs = [(p, c, stats, args.horizon) for c in capacities for p in policies]
     with ProcessPoolExecutor(max(1, min(args.workers, len(jobs))), initializer=init, initargs=(WORKLOAD,)) as ex:
